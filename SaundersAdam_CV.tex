@@ -138,6 +138,78 @@
 \addbibresource{bib/publications.bib}
 \nocite{*}
 
+% ---------------------------------------------------------------------------
+% First-author count, tallied from the .bib at compile time so it never goes
+% stale. An entry counts if Adam M. Saunders is
+%   (a) the first-listed author, or
+%   (b) the second-listed author AND his name carries a "*" (co-first),
+%       e.g. "Saunders*, Adam M.", "Adam M. Saunders*", or
+%       "Saunders, Adam M.\textsuperscript{*}".
+% He is matched by family name containing \cvownerfamily and given name
+% containing \cvownergiven (so "Jane Saunders" is not counted). A name
+% written in braces, e.g. {\textbf{Adam M. Saunders}*}, also matches. Which statuses count is
+% set by the bibfilters below (currently accepted + published + submitted);
+% delete an "or keyword=..." to drop one.
+% ---------------------------------------------------------------------------
+\newcommand{\cvownerfamily}{Saunders}
+\newcommand{\cvownergiven}{Adam}
+\defbibfilter{cvjournals}{keyword=journal-accepted or keyword=journal-published or keyword=journal-submitted}
+\defbibfilter{cvconferences}{keyword=conference-accepted or keyword=conference-published or keyword=conference-submitted}
+\defbibfilter{cvabstracts}{keyword=abstracts-accepted or keyword=abstracts-published or keyword=abstracts-submitted}
+
+\newcounter{cvfirstauthor}
+\makeatletter
+\newif\ifcv@isowner
+\newif\ifcv@star
+\newif\ifcv@firstauthor
+\def\cv@starchar{*}
+% \cv@contains{needle macro}{haystack macro} -> sets \ifin@. Both sides are
+% detokenized, so a "*" hidden inside braces or \textsuperscript is found.
+\def\cv@contains#1#2{%
+  \edef\cv@tmp{\noexpand\in@{\detokenize\expandafter{#1}}{\detokenize\expandafter{#2}}}%
+  \cv@tmp}
+\newcommand{\cv@checkowner}{%
+  \global\cv@isownerfalse\global\cv@starfalse
+  \cv@contains{\cvownerfamily}{\namepartfamily}\ifin@
+    \cv@contains{\cvownergiven}{\namepartgiven}\ifin@
+      \global\cv@isownertrue\fi
+    % A braced name like {\textbf{Adam M. Saunders}*} reaches biblatex as
+    % one family part with no given name, so also accept "Adam" there.
+    \cv@contains{\cvownergiven}{\namepartfamily}\ifin@
+      \global\cv@isownertrue\fi\fi
+  \cv@contains{\cv@starchar}{\namepartfamily}\ifin@\global\cv@startrue\fi
+  \cv@contains{\cv@starchar}{\namepartgiven}\ifin@\global\cv@startrue\fi}
+\DeclareNameFormat{cvcountfirst}{\cv@checkowner
+  \ifcv@isowner
+    \ifnumequal{\value{listcount}}{1}{\global\cv@firstauthortrue}{}%
+    \ifnumequal{\value{listcount}}{2}{\ifcv@star\global\cv@firstauthortrue\fi}{}%
+  \fi}
+% Runs once per entry, tallies it, then skips it so nothing is printed.
+\defbibcheck{cvcount}{%
+  \global\cv@firstauthorfalse
+  \ifnameundef{author}{}{\printnames[cvcountfirst][1-2]{author}}%
+  \ifcv@firstauthor\stepcounter{cvfirstauthor}\fi
+  \skipentry}
+\makeatother
+\defbibenvironment{cvcount}{}{}{}
+
+% \cvpubtotals{filter} -- tally the entries matching a bibfilter and print
+% the section's first row: the section label (\cvbiblabel) with the count
+% beside it. The bibliography entries that follow then print with an empty
+% label, so the label isn't repeated.
+\newcommand{\cvpubtotals}[1]{%
+  \setcounter{cvfirstauthor}{0}%
+  \setbox0=\vbox{\printbibliography[filter=#1, check=cvcount, env=cvcount, heading=none]}%
+  % The label box here keeps its true depth (a plain \parbox, not
+  % \cvlabelbox): a label that wraps ("Conference / Papers") must finish
+  % before the first entry starts, because that entry's label column holds
+  % its status tag, e.g. "(accepted)", which would otherwise overprint it.
+  \par\noindent
+  \hbox{\parbox[t]{\cvlabelwidth}{\raggedright\textbf{\cvbiblabel}\strut}}%
+  \textit{(\arabic{cvfirstauthor} first author)}\par
+  \global\cvbibfirstfalse
+  \vspace{4pt}}
+
 \begin{document}
 
 % ------------------------------- Header -------------------------------
@@ -151,7 +223,7 @@
 \vspace{10pt}
 
 % ------------------------------- Summary -------------------------------
-\cvpar{Summary}{An electrical engineering PhD student studying medical imaging. Research focused on applying artificial intelligence tools to impute missing information from imperfect data. Strengths in analytical skills and scientific communication.}
+\cvpar{Summary}{An electrical and computer engineering PhD student studying medical imaging. Research focused on applying artificial intelligence to impute missing information from imperfect data. Strengths in analytical skills and scientific communication.}
 
 \vspace{10pt}
 
@@ -207,6 +279,7 @@
 % ------------------------------- Journal Articles -------------------------------
 \global\cvbibfirsttrue
 \renewcommand{\cvbiblabel}{Journal Articles}
+\cvpubtotals{cvjournals}
 \renewcommand{\cvbibtag}{accepted}
 \printbibliography[keyword=journal-accepted, env=cvpub, heading=none]
 
@@ -223,6 +296,7 @@
 % ------------------------------- Conference Papers -------------------------------
 \global\cvbibfirsttrue
 \renewcommand{\cvbiblabel}{Conference Papers}
+\cvpubtotals{cvconferences}
 \renewcommand{\cvbibtag}{accepted}
 \printbibliography[keyword=conference-accepted, env=cvpub, heading=none]
 
@@ -239,6 +313,7 @@
 % ------------------------------- Abstracts/Short Papers -------------------------------
 \global\cvbibfirsttrue
 \renewcommand{\cvbiblabel}{Abstracts/Short Papers}
+\cvpubtotals{cvabstracts}
 \renewcommand{\cvbibtag}{accepted}
 \printbibliography[keyword=abstracts-accepted, env=cvpub, heading=none]
 
@@ -263,9 +338,9 @@
 % ------------------------------- Professional Outreach -------------------------------
 \cvrow{Professional Outreach}{Secretary, VALIANT Attempt, Vanderbilt University}{2024 -- Present}
 \cvrow{}{Reviewer, \textit{SASHIMI Workshop at MICCAI}}{2026}
-\cvrow{}{Reviewer, \textit{Medical Image Analysis}}{1 paper}
-\cvrow{}{Reviewer, \textit{Scientific Reports}}{1 paper}
-\cvrow{}{Reviewer, \textit{Journal of Medical Imaging}}{1 paper}
+\cvrow{}{Reviewer, \textit{Medical Image Analysis}}{2025 -- Present}
+\cvrow{}{Reviewer, \textit{Scientific Reports}}{2025 -- Present}
+\cvrow{}{Reviewer, \textit{Journal of Medical Imaging}}{2025 -- Present}
 
 \vspace{10pt}
 
@@ -287,18 +362,15 @@
 \vspace{10pt}
 
 % ------------------------------- Skills -------------------------------
-\cvpar{Skills}{Deep learning for medical imaging and data imputation using Python/PyTorch}
+\cvpar{Skills}{Deep learning with neuroimaging data for multimodal fusion, data harmonization, and imputation using Python and PyTorch}
 
 \vspace{4pt}
-\cvpar{}{Adept at statistical analysis and interpretation}
+\cvpar{}{Open and reproducible processing of large-scale medical imaging datasets on high-performance computing systems with Snakemake and slurm}
 
 \vspace{4pt}
-\cvpar{}{Technical writing and typesetting using Microsoft Office and LaTeX}
+\cvpar{}{Microstructural and quantitative modeling using diffusion MRI}
 
 \vspace{4pt}
-\cvpar{}{Effective scientific communication and visual aid preparation}
-
-\vspace{4pt}
-\cvpar{}{Strong critical thinking and analytical skills}
+\cvpar{}{Strong scientific communication skills for presenting to both technical and general audiences}
 
 \end{document}
